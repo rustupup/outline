@@ -41,7 +41,10 @@
       "pele/lazy": ["./node_modules/pele/dist/lazy.d.ts"],
       "refractor": ["./node_modules/refractor/lib/common.d.ts"],
       "refractor/core": ["./node_modules/refractor/lib/core.d.ts"],
-      "refractor/*": ["./node_modules/refractor/lang/*.d.ts"]
+      "refractor/*": ["./node_modules/refractor/lang/*.d.ts"],
+      // meilisearch SDK ships types under dist/ without a `types` package.json
+      // field; point tsc at the declaration entry so imports resolve.
+      "meilisearch": ["./node_modules/meilisearch/dist/index.d.ts"]
     }
   },
   "exclude": ["node_modules", "build", "server/migrations"]

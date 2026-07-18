@@ -175,6 +175,7 @@
     "markdown-it": "^14.3.3",
     "markdown-it-container": "^3.0.0",
     "markdown-it-emoji": "^3.0.0",
+    "meilisearch": "0.59.0",
     "mime-types": "^3.0.2",
     "mobx": "^6.16.1",
     "mobx-react": "^9.2.2",
