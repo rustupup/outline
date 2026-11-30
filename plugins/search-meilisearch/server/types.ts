@@ -22,6 +22,8 @@ export interface MeilisearchDocumentRecord {
   createdById: string;
   /** Users who collaborated on the document. */
   collaboratorIds: string[];
+  /** Users recorded as owners of the document. */
+  ownerIds: string[];
   /** Users with a direct membership on the document. */
   directUserIds: string[];
   /** Groups with a direct membership on the document. */

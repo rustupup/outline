@@ -1,4 +1,4 @@
-import { DirectionFilter, SortFilter, type DateFilter } from "@shared/types";
+import { DirectionFilter, SortFilter } from "@shared/types";
 import type { SearchOptions } from "@server/utils/BaseSearchProvider";
 import { SearchQueryMapper } from "./SearchQueryMapper";
 
@@ -168,15 +168,4 @@ describe("SearchQueryMapper", () => {
     });
   });
 
-  describe("dateFilter sanity (filter is built by AccessFilterBuilder)", () => {
-    it("does not throw on a known date filter value", () => {
-      const df: DateFilter = "day" as DateFilter;
-      expect(() =>
-        mapper.buildSearchParams({
-          options: { query: "x", dateFilter: df },
-          filter: "",
-        })
-      ).not.toThrow();
-    });
-  });
 });

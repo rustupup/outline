@@ -22,6 +22,7 @@ function fakeClient(
     ),
     createIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
     deleteIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
+    getIndexes: vi.fn().mockResolvedValue([]),
     swapIndexes: vi.fn().mockResolvedValue({ taskUid: 1 }),
     health: vi.fn().mockResolvedValue({ status: "available" }),
     waitForTask: vi.fn().mockResolvedValue({ status: "succeeded" }),

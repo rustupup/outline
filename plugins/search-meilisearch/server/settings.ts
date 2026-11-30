@@ -18,6 +18,7 @@ export const documentIndexSettings = {
     "collectionId",
     "createdById",
     "collaboratorIds",
+    "ownerIds",
     "directUserIds",
     "directGroupIds",
     "publishedAt",

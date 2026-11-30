@@ -91,6 +91,7 @@ export class DocumentMapper {
       text: DocumentHelper.toPlainText(document),
       createdById: document.createdById,
       collaboratorIds: uniq(document.collaboratorIds ?? []).sort(),
+      ownerIds: uniq(document.ownerIds ?? []).sort(),
       directUserIds: uniq(directUserIds).sort(),
       directGroupIds: uniq(directGroupIds).sort(),
       publishedAt: toEpoch(document.publishedAt),

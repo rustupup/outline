@@ -54,6 +54,7 @@ describe("DocumentMapper", () => {
         text: "body content",
         createdById: document.createdById,
         collaboratorIds: [...document.collaboratorIds].sort(),
+        ownerIds: [...(document.ownerIds ?? [])].sort(),
         directUserIds: ["user-direct-1"],
         directGroupIds: ["group-direct-1"],
         publishedAt: document.publishedAt?.getTime() ?? null,

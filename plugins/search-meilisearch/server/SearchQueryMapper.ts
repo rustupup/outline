@@ -1,4 +1,4 @@
-import { DirectionFilter, SortFilter, type DateFilter } from "@shared/types";
+import { DirectionFilter, SortFilter } from "@shared/types";
 import type { SearchOptions } from "@server/utils/BaseSearchProvider";
 import type { SearchParams } from "meilisearch";
 
@@ -97,6 +97,3 @@ export class SearchQueryMapper {
   }
 }
 
-// Reference DateFilter so the type stays in the dependency graph for callers
-// who pass it through SearchOptions.dateFilter.
-void (null as unknown as DateFilter);

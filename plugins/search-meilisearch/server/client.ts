@@ -52,6 +52,8 @@ export interface MeilisearchClient {
   ): Promise<EnqueuedTask>;
   /** Delete an index by uid. */
   deleteIndex(uid: string): Promise<EnqueuedTask>;
+  /** List the uid of every index on the server. */
+  getIndexes(): Promise<string[]>;
   /** Atomically swap two index uids. */
   swapIndexes(
     params: {
@@ -110,6 +112,10 @@ export function createMeilisearchClient(
     createIndex: (uid: string, options?: { primaryKey?: string }) =>
       instance.createIndex(uid, options),
     deleteIndex: (uid: string) => instance.deleteIndex(uid),
+    getIndexes: async () => {
+      const indexes = await instance.getIndexes({ limit: 1000 });
+      return indexes.results.map((index) => index.uid);
+    },
     swapIndexes: (params: { indexes: [string, string]; rename?: boolean }[]) =>
       instance.swapIndexes(
         params.map((p) => ({ indexes: p.indexes, rename: p.rename ?? false }))
