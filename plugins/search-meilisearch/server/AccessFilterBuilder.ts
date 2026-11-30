@@ -1,5 +1,11 @@
-import { StatusFilter } from "@shared/types";
-import { subtractDate } from "@shared/utils/date";
+import type {
+  Filter,
+  FilterCondition,
+  FilterGroup,
+  FilterValue,
+} from "@shared/helpers/FilterHelper";
+import { isISO8601Duration } from "@shared/utils/date";
+import Logger from "@server/logging/Logger";
 import type Team from "@server/models/Team";
 import type { SearchOptions } from "@server/utils/BaseSearchProvider";
 
@@ -20,6 +26,36 @@ export interface UserAccessContext {
 }
 
 /**
+ * Document filter fields mapped to the index attribute that holds them.
+ * Fields that are not indexed are omitted here and skipped when encountered.
+ */
+const DocumentAttributeByField: Record<string, string> = {
+  collectionId: "collectionId",
+  createdById: "createdById",
+  userId: "collaboratorIds",
+  ownerIds: "ownerIds",
+  documentId: "id",
+  title: "title",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+  publishedAt: "publishedAt",
+  archivedAt: "archivedAt",
+  deletedAt: "deletedAt",
+};
+
+/** Index attributes stored as epoch milliseconds. */
+const TimestampAttributes = new Set([
+  "createdAt",
+  "updatedAt",
+  "publishedAt",
+  "archivedAt",
+  "deletedAt",
+]);
+
+/** A clause that never matches, used for an empty `in` filter. */
+const EmptyClause = "id IS NULL AND id IS NOT NULL";
+
+/**
  * Quote a string literal for use in a Meilisearch filter expression using
  * JSON.stringify. This neutralizes quotes, backslashes, and other characters
  * that could break out of the literal.
@@ -29,6 +65,21 @@ export interface UserAccessContext {
  */
 function quote(value: string): string {
   return JSON.stringify(value);
+}
+
+/**
+ * Format an `IN [...]` clause for an attribute.
+ *
+ * @param attribute - the filterable attribute name.
+ * @param values - the allowed values.
+ * @returns the `attribute IN [...]` clause, or a never-matching clause when empty.
+ */
+export function inListClause(attribute: string, values: string[]): string {
+  if (values.length === 0) {
+    return EmptyClause;
+  }
+
+  return `${attribute} IN [${values.map(quote).join(", ")}]`;
 }
 
 /**
@@ -43,23 +94,65 @@ function normalizeIds(ids: string[]): string[] {
   if (ids.length === 0) {
     return ids;
   }
+
   return Array.from(new Set(ids)).sort();
 }
 
 /**
- * Format an `IN [...]` clause. Returns an empty string when the input is
- * empty so the caller can skip emitting a vacuous clause.
+ * Check whether a filter node is a group rather than a single condition.
  *
- * @param field - the filterable attribute name.
- * @param ids - the id array.
- * @returns `field IN ["a", "b"]` or "" when ids is empty.
+ * @param filter - the filter node.
+ * @returns true if the node combines nested filters.
  */
-function inClause(field: string, ids: string[]): string {
-  const normalized = normalizeIds(ids);
-  if (normalized.length === 0) {
-    return "";
+function isGroup(filter: Filter): filter is FilterGroup {
+  return "filters" in filter;
+}
+
+/**
+ * Convert an ISO 8601 duration such as `-P1W` into an absolute date relative
+ * to the given clock. Only the year, month, week, and day components are
+ * supported, which covers the relative filters used by the API.
+ *
+ * @param duration - the signed ISO 8601 duration.
+ * @param now - the clock the duration is relative to.
+ * @returns the resulting date, or undefined when the duration is unsupported.
+ */
+function dateFromDuration(duration: string, now: Date): Date | undefined {
+  const match = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?$/.exec(
+    duration
+  );
+
+  if (!match) {
+    return undefined;
   }
-  return `${field} IN [${normalized.map(quote).join(", ")}]`;
+
+  const sign = match[1] === "-" ? -1 : 1;
+  const years = Number(match[2] ?? 0);
+  const months = Number(match[3] ?? 0);
+  const weeks = Number(match[4] ?? 0);
+  const days = Number(match[5] ?? 0);
+
+  const result = new Date(now);
+  result.setUTCFullYear(result.getUTCFullYear() + sign * years);
+  result.setUTCMonth(result.getUTCMonth() + sign * months);
+  result.setUTCDate(result.getUTCDate() + sign * (weeks * 7 + days));
+  return result;
+}
+
+/**
+ * Convert a filter value for a timestamp attribute into epoch milliseconds.
+ *
+ * @param value - the filter value, an ISO date or an ISO 8601 duration.
+ * @param now - the clock relative durations are resolved against.
+ * @returns the epoch milliseconds, or undefined when the value is invalid.
+ */
+function toEpoch(value: string, now: Date): number | undefined {
+  if (isISO8601Duration(value)) {
+    return dateFromDuration(value, now)?.getTime();
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
 }
 
 /**
@@ -67,9 +160,8 @@ function inClause(field: string, ids: string[]): string {
  *
  * The filter always enforces team scope, excludes deleted/template/trial
  * documents, and gates access via collection membership, direct user/group
- * membership, or own uncollected drafts. Additional API filters (collectionId,
- * documentIds, collaboratorIds, dateFilter, statusFilter) are ANDed onto the
- * base authorization clause.
+ * membership, or own uncollected drafts. The API filter tree is translated and
+ * ANDed onto the authorization clause.
  */
 export class AccessFilterBuilder {
   /**
@@ -99,16 +191,18 @@ export class AccessFilterBuilder {
     // own uncollected draft. Each branch is only emitted when it can match.
     const orBranches: string[] = [];
 
-    const collectionClause = inClause("collectionId", access.collectionIds);
-    if (collectionClause) {
-      orBranches.push(collectionClause);
+    if (access.collectionIds.length > 0) {
+      orBranches.push(
+        inListClause("collectionId", normalizeIds(access.collectionIds))
+      );
     }
 
     orBranches.push(`directUserIds = ${quote(access.userId)}`);
 
-    const groupClause = inClause("directGroupIds", access.groupIds);
-    if (groupClause) {
-      orBranches.push(groupClause);
+    if (access.groupIds.length > 0) {
+      orBranches.push(
+        inListClause("directGroupIds", normalizeIds(access.groupIds))
+      );
     }
 
     orBranches.push(
@@ -117,34 +211,9 @@ export class AccessFilterBuilder {
 
     clauses.push(`(${orBranches.join(" OR ")})`);
 
-    // Additional API filters.
-    if (options.collectionId) {
-      clauses.push(`collectionId = ${quote(options.collectionId)}`);
-    }
-
-    if (options.documentIds) {
-      const docClause = inClause("id", options.documentIds);
-      clauses.push(docClause || "id IS NULL");
-    }
-
-    if (options.collaboratorIds && options.collaboratorIds.length > 0) {
-      for (const collaboratorId of normalizeIds(options.collaboratorIds)) {
-        clauses.push(`collaboratorIds = ${quote(collaboratorId)}`);
-      }
-    }
-
-    if (options.dateFilter) {
-      clauses.push(
-        `updatedAt > ${subtractDate(this.now(), options.dateFilter).getTime()}`
-      );
-    }
-
-    const statusClauses = this.buildStatusClauses(
-      options.statusFilter,
-      access.userId
-    );
-    if (statusClauses) {
-      clauses.push(statusClauses);
+    const filterClause = this.buildFilterClause(options.filter, this.now());
+    if (filterClause) {
+      clauses.push(filterClause);
     }
 
     return clauses.join(" AND ");
@@ -152,7 +221,7 @@ export class AccessFilterBuilder {
 
   /**
    * Build the filter for a team-scoped (share) search. Team searches always
-   * require published, non-archaged documents.
+   * require published, non-archived documents.
    *
    * @param team - the team to search within.
    * @param options - the search options.
@@ -168,66 +237,190 @@ export class AccessFilterBuilder {
     clauses.push("publishedAt IS NOT NULL");
     clauses.push("archivedAt IS NULL");
 
-    if (options.collectionId) {
-      clauses.push(`collectionId = ${quote(options.collectionId)}`);
-    }
-
-    if (options.documentIds) {
-      const docClause = inClause("id", options.documentIds);
-      clauses.push(docClause || "id IS NULL");
-    }
-
-    if (options.dateFilter) {
-      clauses.push(
-        `updatedAt > ${subtractDate(this.now(), options.dateFilter).getTime()}`
-      );
+    const filterClause = this.buildFilterClause(options.filter, this.now());
+    if (filterClause) {
+      clauses.push(filterClause);
     }
 
     return clauses.join(" AND ");
   }
 
   /**
-   * Build the status filter clause matching PostgreSQL provider behavior.
+   * Translate an API filter tree into a Meilisearch filter expression.
    *
-   * - Published: publishedAt IS NOT NULL AND archivedAt IS NULL
-   * - Draft: publishedAt IS NULL AND archivedAt IS NULL AND (createdById = user OR direct membership)
-   * - Archived: archivedAt IS NOT NULL
+   * Conditions the index cannot evaluate, such as substring matches, are
+   * skipped with a warning rather than failing the search.
    *
-   * Multiple statuses are ORed together. Returns an empty string when no
-   * status filter is requested.
-   *
-   * @param statusFilter - the requested statuses.
-   * @param userId - the current user (for draft ownership).
-   * @returns a parenthesized status clause, or "".
+   * @param filter - the API filter, when one was requested.
+   * @param now - the clock relative durations are resolved against.
+   * @returns the filter expression, or undefined when nothing applies.
    */
-  private buildStatusClauses(
-    statusFilter: StatusFilter[] | undefined,
-    userId: string
-  ): string {
-    if (!statusFilter || statusFilter.length === 0) {
-      return "";
+  private buildFilterClause(
+    filter: Filter | undefined,
+    now: Date
+  ): string | undefined {
+    if (!filter) {
+      return undefined;
     }
 
-    const branches: string[] = [];
+    return isGroup(filter)
+      ? this.buildGroup(filter, now)
+      : this.buildCondition(filter, now);
+  }
 
-    if (statusFilter.includes(StatusFilter.Published)) {
-      branches.push("(publishedAt IS NOT NULL AND archivedAt IS NULL)");
+  /**
+   * Translate a group of filters, combining the parts that could be
+   * translated.
+   *
+   * @param group - the group to translate.
+   * @param now - the clock relative durations are resolved against.
+   * @returns the combined expression, or undefined when no part applies.
+   */
+  private buildGroup(group: FilterGroup, now: Date): string | undefined {
+    const parts = group.filters
+      .map((filter) =>
+        isGroup(filter)
+          ? this.buildGroup(filter, now)
+          : this.buildCondition(filter, now)
+      )
+      .filter((part): part is string => Boolean(part));
+
+    if (parts.length === 0) {
+      return undefined;
     }
 
-    if (statusFilter.includes(StatusFilter.Draft)) {
-      branches.push(
-        `(publishedAt IS NULL AND archivedAt IS NULL AND (createdById = ${quote(userId)} OR directUserIds = ${quote(userId)}))`
+    if (parts.length === 1) {
+      return parts[0];
+    }
+
+    return `(${parts.join(group.operator === "OR" ? " OR " : " AND ")})`;
+  }
+
+  /**
+   * Translate a single filter condition.
+   *
+   * @param condition - the condition to translate.
+   * @param now - the clock relative durations are resolved against.
+   * @returns the expression, or undefined when it cannot be evaluated.
+   */
+  private buildCondition(
+    condition: FilterCondition,
+    now: Date
+  ): string | undefined {
+    const attribute = DocumentAttributeByField[condition.field];
+
+    if (!attribute) {
+      Logger.warn(
+        "plugins",
+        `Search filter field "${condition.field}" is not indexed by Meilisearch, ignoring`
       );
+      return undefined;
     }
 
-    if (statusFilter.includes(StatusFilter.Archived)) {
-      branches.push("(archivedAt IS NOT NULL)");
+    const { operator, value } = condition;
+
+    switch (operator) {
+      case "isNull":
+        return `${attribute} IS NULL`;
+      case "isNotNull":
+        return `${attribute} IS NOT NULL`;
+      case "eq":
+      case "neq": {
+        if (value === undefined || Array.isArray(value)) {
+          return undefined;
+        }
+
+        const literal = this.toLiteral(attribute, value, now);
+        if (!literal) {
+          return undefined;
+        }
+
+        return `${attribute} ${operator === "eq" ? "=" : "!="} ${literal}`;
+      }
+      case "in":
+      case "notIn": {
+        if (!Array.isArray(value)) {
+          return undefined;
+        }
+
+        const literals = value
+          .map((item) => this.toLiteral(attribute, item, now))
+          .filter((item): item is string => Boolean(item));
+
+        if (literals.length === 0) {
+          return operator === "in" ? EmptyClause : undefined;
+        }
+
+        return `${attribute} ${
+          operator === "in" ? "IN" : "NOT IN"
+        } [${literals.join(", ")}]`;
+      }
+      case "gt":
+      case "gte":
+      case "lt":
+      case "lte": {
+        if (value === undefined || Array.isArray(value)) {
+          return undefined;
+        }
+
+        const literal = this.toLiteral(attribute, value, now);
+        if (!literal) {
+          return undefined;
+        }
+
+        const symbol = {
+          gt: ">",
+          gte: ">=",
+          lt: "<",
+          lte: "<=",
+        }[operator];
+
+        return `${attribute} ${symbol} ${literal}`;
+      }
+      default:
+        Logger.warn(
+          "plugins",
+          `Search filter operator "${operator}" is not supported by Meilisearch, ignoring`
+        );
+        return undefined;
+    }
+  }
+
+  /**
+   * Render a filter value as a Meilisearch literal, converting dates to the
+   * epoch milliseconds stored in the index.
+   *
+   * @param attribute - the index attribute the value is compared against.
+   * @param value - the filter value.
+   * @param now - the clock relative durations are resolved against.
+   * @returns the literal, or undefined when the value cannot be rendered.
+   */
+  private toLiteral(
+    attribute: string,
+    value: FilterValue,
+    now: Date
+  ): string | undefined {
+    if (TimestampAttributes.has(attribute)) {
+      if (typeof value === "number") {
+        return String(value);
+      }
+
+      if (typeof value === "string") {
+        const epoch = toEpoch(value, now);
+        return epoch === undefined ? undefined : String(epoch);
+      }
+
+      return undefined;
     }
 
-    if (branches.length === 0) {
-      return "";
+    if (typeof value === "string") {
+      return quote(value);
     }
 
-    return `(${branches.join(" OR ")})`;
+    if (typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+
+    return undefined;
   }
 }

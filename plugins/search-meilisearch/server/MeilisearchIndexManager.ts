@@ -299,6 +299,15 @@ export class MeilisearchIndexManager {
   }
 
   /**
+   * List the uid of every index on the server.
+   *
+   * @returns the index uids.
+   */
+  public async listIndexUids(): Promise<string[]> {
+    return this.client.getIndexes();
+  }
+
+  /**
    * Delete an abandoned versioned index. Only call this after verifying the
    * index is not the current stable target.
    *

@@ -7,13 +7,13 @@ import Icon from "./Icon";
 PluginManager.add([
   {
     ...config,
-    name: "Search index",
+    name: "重建索引",
     type: Hook.Settings,
     value: {
       group: "Workspace",
       icon: Icon,
       description:
-        "Rebuild the full-text search index from the database. Run this once after installing or migrating the workspace.",
+        "把数据库中的文档与集合全量重建到搜索引擎索引。新装或迁移后执行一次即可。",
       component: createLazyComponent(() => import("./Settings")),
       enabled: (_, user) => user.role === UserRole.Admin,
     },

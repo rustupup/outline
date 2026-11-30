@@ -1,13 +1,13 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { dateToRelative } from "@shared/utils/date";
 import { errToString } from "@shared/utils/error";
 import Button from "~/components/Button";
 import Heading from "~/components/Heading";
 import Notice from "~/components/Notice";
 import Scene from "~/components/Scene";
 import Text from "~/components/Text";
+import Time from "~/components/Time";
 import { client } from "~/utils/ApiClient";
 import Icon from "./Icon";
 
@@ -45,9 +45,7 @@ function SearchIndexSettings() {
       const next = await client.post<Status>("/searchIndex.status");
       setStatus(next);
     } catch (err) {
-      toast.error(
-        errToString(err) || t("Failed to load the search index status")
-      );
+      toast.error(errToString(err) || t("无法获取索引状态"));
     }
   }, [t]);
 
@@ -72,9 +70,9 @@ function SearchIndexSettings() {
     try {
       const next = await client.post<Status>("/searchIndex.rebuild");
       setStatus(next);
-      toast.success(t("Index rebuild started"));
+      toast.success(t("已开始重建索引"));
     } catch (err) {
-      toast.error(errToString(err) || t("Failed to start the index rebuild"));
+      toast.error(errToString(err) || t("无法启动索引重建"));
     } finally {
       setIsStarting(false);
     }
@@ -88,43 +86,38 @@ function SearchIndexSettings() {
     switch (status.state) {
       case "running":
       case "waiting":
-        return t("Rebuilding the search index…");
-      case "completed":
-        return status.finishedAt
-          ? t("Last rebuilt {{time}}", {
-              time: dateToRelative(new Date(status.finishedAt), {
-                addSuffix: true,
-              }),
-            })
-          : t("Index rebuild completed");
+        return t("正在重建索引…");
       case "failed":
-        return t("The last rebuild failed: {{reason}}", {
-          reason: status.error ?? t("unknown error"),
+        return t("上次重建失败：{{reason}}", {
+          reason: status.error ?? t("未知错误"),
         });
       default:
-        return status.finishedAt
-          ? t("Last rebuilt {{time}}", {
-              time: dateToRelative(new Date(status.finishedAt), {
-                addSuffix: true,
-              }),
-            })
-          : t("The index has not been rebuilt on this instance yet.");
+        if (!status.finishedAt) {
+          return t("还没有在本实例上重建过索引。");
+        }
+
+        return (
+          <>
+            {t("上次重建：")}
+            <Time dateTime={status.finishedAt} addSuffix />
+          </>
+        );
     }
   };
 
   return (
-    <Scene title={t("Search index")} icon={<Icon />}>
-      <Heading>{t("Search index")}</Heading>
+    <Scene title={t("重建索引")} icon={<Icon />}>
+      <Heading>{t("重建索引")}</Heading>
       <Text as="p" type="secondary">
         {t(
-          "Rebuild the full-text search index from the database. Run this once after installing or migrating the workspace, or whenever documents are missing from search results."
+          "把数据库中的文档与集合全量重建到搜索引擎索引。新装或迁移后执行一次即可，运行期间搜索不受影响。"
         )}
       </Text>
 
       {status && !status.enabled && (
         <Notice>
           {t(
-            "The active search provider does not support rebuilding from this page. Set SEARCH_PROVIDER to meilisearch to enable it."
+            "当前搜索提供者不支持在此重建索引。请把 SEARCH_PROVIDER 设置为 meilisearch。"
           )}
         </Notice>
       )}
@@ -135,7 +128,7 @@ function SearchIndexSettings() {
 
       {status?.state === "completed" && status.documents !== undefined && (
         <Text as="p" type="secondary">
-          {t("Indexed {{documents}} documents and {{collections}} collections", {
+          {t("已索引 {{documents}} 篇文档、{{collections}} 个集合", {
             documents: status.documents,
             collections: status.collections ?? 0,
           })}
@@ -146,7 +139,7 @@ function SearchIndexSettings() {
         onClick={handleRebuild}
         disabled={isStarting || isRunning || status?.enabled === false}
       >
-        {isRunning ? t("Rebuilding…") : t("Rebuild index")}
+        {isRunning ? t("正在重建…") : t("重建索引")}
       </Button>
     </Scene>
   );

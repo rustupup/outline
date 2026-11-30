@@ -31,6 +31,7 @@ function fakeClient(
     index: vi.fn(() => indexImpl),
     createIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
     deleteIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
+    getIndexes: vi.fn().mockResolvedValue([]),
     swapIndexes: vi.fn().mockResolvedValue({ taskUid: 1 }),
     health: vi.fn().mockResolvedValue({ status: "available" }),
     waitForTask: vi.fn().mockResolvedValue({ status: "succeeded" }),
@@ -221,7 +222,11 @@ describe("MeilisearchSearchProvider", () => {
       const result = await provider.searchForTeam(team, {
         query: "scope",
         share,
-        collectionId: collection.id,
+        filter: {
+          field: "collectionId",
+          operator: "eq",
+          value: collection.id,
+        },
       });
 
       expect(result.results).toHaveLength(1);
@@ -326,6 +331,7 @@ describe("MeilisearchSearchProvider", () => {
         }),
         createIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
         deleteIndex: vi.fn().mockResolvedValue({ taskUid: 1 }),
+    getIndexes: vi.fn().mockResolvedValue([]),
         swapIndexes: vi.fn().mockResolvedValue({ taskUid: 1 }),
         health: vi.fn().mockResolvedValue({ status: "available" }),
         waitForTask: vi.fn().mockResolvedValue({ status: "succeeded" }),

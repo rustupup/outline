@@ -17,7 +17,10 @@ import { BaseSearchProvider } from "@server/utils/BaseSearchProvider";
 import env from "@server/env";
 import { createMeilisearchClient } from "./client";
 import type { MeilisearchClient } from "./client";
-import { AccessFilterBuilder } from "./AccessFilterBuilder";
+import {
+  AccessFilterBuilder,
+  inListClause,
+} from "./AccessFilterBuilder";
 import { CollectionMapper } from "./CollectionMapper";
 import { DocumentMapper } from "./DocumentMapper";
 import { ResultHydrator } from "./ResultHydrator";
@@ -134,15 +137,18 @@ export class MeilisearchSearchProvider extends BaseSearchProvider {
     );
 
     const shareDocumentIds = await this.getShareDocumentIds(share);
-    const requestedDocumentIds = options.documentIds;
-    const documentIds = requestedDocumentIds
-      ? shareDocumentIds.filter((id) => requestedDocumentIds.includes(id))
-      : shareDocumentIds;
-    const scopedOptions = { ...options, documentIds };
-    const filter = this.filterBuilder.buildForTeam(team, scopedOptions);
+
+    if (shareDocumentIds.length === 0) {
+      return { results: [], total: 0 };
+    }
+
+    const filter = `${this.filterBuilder.buildForTeam(
+      team,
+      options
+    )} AND ${inListClause("id", shareDocumentIds.sort())}`;
 
     const params = this.queryMapper.buildSearchParams({
-      options: scopedOptions,
+      options,
       filter,
     });
 

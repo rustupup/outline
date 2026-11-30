@@ -1,4 +1,5 @@
 import { Op } from "sequelize";
+import { errToString } from "@shared/utils/error";
 import Collection from "@server/models/Collection";
 import Document from "@server/models/Document";
 import Logger from "@server/logging/Logger";
@@ -235,6 +236,49 @@ export class RebuildIndexService {
       `Swapped search indexes, stable: ${stableDocumentIndexName()} / ${stableCollectionIndexName()}, previous: ${versionedDocumentIndexName(timestamp)} / ${versionedCollectionIndexName(timestamp)}`
     );
 
+    await this.deleteSupersededIndexes();
+
     return { documents, collections, timestamp, swapped: true };
+  }
+
+  /**
+   * Delete the versioned indexes left behind by this and earlier rebuilds.
+   *
+   * After a swap the freshly built index lives under the stable name, so every
+   * versioned index holds superseded data and can be removed. Failures are
+   * logged rather than thrown so a completed rebuild is not reported as failed.
+   */
+  private async deleteSupersededIndexes(): Promise<void> {
+    const prefixes = [
+      `${stableDocumentIndexName()}_v1_`,
+      `${stableCollectionIndexName()}_v1_`,
+    ];
+
+    let uids: string[];
+    try {
+      uids = await this.manager.listIndexUids();
+    } catch (err) {
+      Logger.warn(
+        "plugins",
+        `Could not list Meilisearch indexes: ${errToString(err)}`
+      );
+      return;
+    }
+
+    const superseded = uids.filter((uid) =>
+      prefixes.some((prefix) => uid.startsWith(prefix))
+    );
+
+    for (const uid of superseded) {
+      try {
+        await this.manager.deleteIndex(uid);
+        Logger.info("plugins", `Deleted superseded search index ${uid}`);
+      } catch (err) {
+        Logger.warn(
+          "plugins",
+          `Could not delete superseded search index ${uid}: ${errToString(err)}`
+        );
+      }
+    }
   }
 }
