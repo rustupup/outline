@@ -1,4 +1,5 @@
 import type { SearchResponse } from "meilisearch";
+import { createContext } from "@server/context";
 import Document from "@server/models/Document";
 import type User from "@server/models/User";
 import type { SearchResponse as ProviderSearchResponse } from "@server/utils/BaseSearchProvider";
@@ -103,9 +104,8 @@ function hasActualMatch(hit: HydratableHit): boolean {
  */
 export class ResultHydrator {
   /**
-   * Hydrate hits for a user search. Uses
-   * `Document.withMembershipScope(user.id, { includeDrafts: true })` so the
-   * final authorization check happens at load time.
+   * Hydrate hits for a user search. Uses `Document.findAllWithCtx` so the final
+   * authorization check happens at load time.
    *
    * @param user - the user performing the search.
    * @param response - the raw Meilisearch search response.
@@ -127,9 +127,8 @@ export class ResultHydrator {
       };
     }
 
-    const documents = await Document.withMembershipScope(user.id, {
+    const documents = await Document.findAllWithCtx(createContext({ user }), {
       includeDrafts: true,
-    }).findAll({
       where: {
         teamId: user.teamId,
         id: ids,
