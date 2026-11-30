@@ -13058,6 +13058,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meilisearch@npm:0.59.0":
+  version: 0.59.0
+  resolution: "meilisearch@npm:0.59.0"
+  checksum: 10c0/180a7e2a0b434dbec2bb4ebacfd38f0a8fac4429b8b8c6ecc206e433ea3058f06f6d6fa4943c7f62ea0b986037b87e412f1a5e90ca30cf0592c80b4c66448450
+  languageName: node
+  linkType: hard
+
 "merge-stream@npm:^2.0.0":
   version: 2.0.0
   resolution: "merge-stream@npm:2.0.0"
@@ -14119,6 +14126,7 @@ __metadata:
     markdown-it: "npm:^14.3.3"
     markdown-it-container: "npm:^3.0.0"
     markdown-it-emoji: "npm:^3.0.0"
+    meilisearch: "npm:0.59.0"
     mime-types: "npm:^3.0.2"
     mobx: "npm:^6.16.1"
     mobx-react: "npm:^9.2.2"
