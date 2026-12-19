@@ -1,4 +1,5 @@
 import { DirectionFilter, SortFilter } from "@shared/types";
+import { DocumentValidation } from "@shared/validations";
 import type { SearchOptions } from "@server/utils/BaseSearchProvider";
 import { SearchQueryMapper } from "./SearchQueryMapper";
 
@@ -16,13 +17,13 @@ describe("SearchQueryMapper", () => {
       expect(params.q).toBe("hello world");
     });
 
-    it("truncates query to 1000 characters", () => {
-      const long = "a".repeat(2000);
+    it("truncates query to the maximum search query length", () => {
+      const long = "a".repeat(DocumentValidation.maxSearchQueryLength * 2);
       const params = mapper.buildSearchParams({
         options: { query: long },
         filter: "",
       });
-      expect(params.q?.length).toBe(1000);
+      expect(params.q?.length).toBe(DocumentValidation.maxSearchQueryLength);
     });
 
     it("defaults offset to 0", () => {
@@ -59,7 +60,7 @@ describe("SearchQueryMapper", () => {
       expect(params.filter).toBe(filter);
     });
 
-    it("maps updatedAt sort to a single sort entry", () => {
+    it("maps updatedAt sort with a unique tiebreaker", () => {
       const params = mapper.buildSearchParams({
         options: {
           query: "x",
@@ -68,7 +69,7 @@ describe("SearchQueryMapper", () => {
         },
         filter: "",
       });
-      expect(params.sort).toEqual(["updatedAt:desc"]);
+      expect(params.sort).toEqual(["updatedAt:desc", "id:desc"]);
     });
 
     it("maps createdAt sort", () => {
@@ -80,7 +81,7 @@ describe("SearchQueryMapper", () => {
         },
         filter: "",
       });
-      expect(params.sort).toEqual(["createdAt:asc"]);
+      expect(params.sort).toEqual(["createdAt:asc", "id:asc"]);
     });
 
     it("maps title sort", () => {
@@ -92,7 +93,7 @@ describe("SearchQueryMapper", () => {
         },
         filter: "",
       });
-      expect(params.sort).toEqual(["title:asc"]);
+      expect(params.sort).toEqual(["title:asc", "id:asc"]);
     });
 
     it("rejects an unsupported sort field", () => {

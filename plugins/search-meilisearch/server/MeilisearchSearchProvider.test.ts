@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { SearchableModel } from "@shared/types";
+import { DocumentValidation } from "@shared/validations";
 import {
   buildCollection,
   buildDocument,
@@ -85,6 +86,25 @@ describe("MeilisearchSearchProvider", () => {
       expect(result.results[0].ranking).toBe(0.95);
       expect(result.results[0].context).toContain("<b>contract</b>");
       expect(result.total).toBe(1);
+    });
+
+    it("truncates the query passed to the engine before searching", async () => {
+      const team = await buildTeam();
+      const user = await buildUser({ teamId: team.id });
+      const indexImpl = fakeIndex(() => ({
+        hits: [],
+        processingTimeMs: 0,
+        query: "",
+        estimatedTotalHits: 0,
+      }));
+      const provider = new MeilisearchSearchProvider(fakeClient(indexImpl));
+
+      await provider.searchForUser(user, {
+        query: "a".repeat(DocumentValidation.maxSearchQueryLength * 2),
+      });
+
+      const [q] = indexImpl.search.mock.calls[0] as unknown as [string];
+      expect(q).toHaveLength(DocumentValidation.maxSearchQueryLength);
     });
 
     it("returns an empty response when no hits", async () => {

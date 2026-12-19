@@ -29,7 +29,13 @@ export const documentIndexSettings = {
     "template",
     "trialImport",
   ],
-  sortableAttributes: ["createdAt", "updatedAt", "title", "popularityScore"],
+  sortableAttributes: [
+    "createdAt",
+    "updatedAt",
+    "title",
+    "popularityScore",
+    "id",
+  ],
   rankingRules: [
     "words",
     "typo",
@@ -52,7 +58,7 @@ export const collectionIndexSettings = {
   searchableAttributes: ["name", "description"],
   displayedAttributes: ["id", "name"],
   filterableAttributes: ["teamId", "id", "archivedAt", "deletedAt"],
-  sortableAttributes: ["name", "updatedAt"],
+  sortableAttributes: ["name", "updatedAt", "id"],
   pagination: { maxTotalHits: 10000 },
 } as const;
 

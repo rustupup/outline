@@ -106,7 +106,7 @@ export class MeilisearchSearchProvider extends BaseSearchProvider {
       const index = this.getClient().index<MeilisearchDocumentRecord>(
         stableDocumentIndexName()
       );
-      response = await index.search(options.query ?? "", params);
+      response = await index.search(params.q ?? "", params);
     } catch (err) {
       throw this.toSearchError(err, "searchForUser", stableDocumentIndexName());
     }
@@ -157,7 +157,7 @@ export class MeilisearchSearchProvider extends BaseSearchProvider {
       const index = this.getClient().index<MeilisearchDocumentRecord>(
         stableDocumentIndexName()
       );
-      response = await index.search(options.query ?? "", params);
+      response = await index.search(params.q ?? "", params);
     } catch (err) {
       throw this.toSearchError(err, "searchForTeam", stableDocumentIndexName());
     }
@@ -208,7 +208,7 @@ export class MeilisearchSearchProvider extends BaseSearchProvider {
       const index = this.getClient().index<MeilisearchDocumentRecord>(
         stableDocumentIndexName()
       );
-      response = await index.search(options.query ?? "", params);
+      response = await index.search(params.q ?? "", params);
     } catch (err) {
       throw this.toSearchError(
         err,
@@ -253,14 +253,15 @@ export class MeilisearchSearchProvider extends BaseSearchProvider {
       options,
       filter,
     });
-    params.sort = ["name:asc"];
+    // Unique tiebreaker so that offset pagination is stable across pages.
+    params.sort = ["name:asc", "id:asc"];
 
     let response;
     try {
       const index = this.getClient().index<MeilisearchCollectionRecord>(
         stableCollectionIndexName()
       );
-      response = await index.search(options.query ?? "", params);
+      response = await index.search(params.q ?? "", params);
     } catch (err) {
       throw this.toSearchError(
         err,

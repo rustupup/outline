@@ -1,4 +1,5 @@
 import { DirectionFilter, SortFilter } from "@shared/types";
+import { DocumentValidation } from "@shared/validations";
 import type { SearchOptions } from "@server/utils/BaseSearchProvider";
 import type { SearchParams } from "meilisearch";
 
@@ -15,8 +16,8 @@ export interface SearchQueryInput {
   titleOnly?: boolean;
 }
 
-/** Maximum query length accepted by the mapper, matching the PostgreSQL provider. */
-const MAX_QUERY_LENGTH = 1000;
+/** Maximum query length accepted by the mapper, shared with the API schema and PostgreSQL provider. */
+const MAX_QUERY_LENGTH = DocumentValidation.maxSearchQueryLength;
 
 /** Default page size when no limit is provided. */
 const DEFAULT_LIMIT = 15;
@@ -90,7 +91,10 @@ export class SearchQueryMapper {
       if (!field) {
         throw new Error(`Unsupported sort field: ${options.sort}`);
       }
-      params.sort = [`${field}:${directionSuffix(options.direction)}`];
+      const direction = directionSuffix(options.direction);
+
+      // Unique tiebreaker so that offset pagination is stable across pages.
+      params.sort = [`${field}:${direction}`, `id:${direction}`];
     }
 
     return params;
